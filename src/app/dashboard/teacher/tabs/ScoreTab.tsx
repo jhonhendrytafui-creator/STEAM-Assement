@@ -14,6 +14,7 @@ import {
 import type { AssessmentCategory, RubricDimension, RubricIndicator } from '@/lib/types';
 import { summarizeAssessors } from '@/lib/assessor';
 import { hasCustomWeights, weightedScore, scoresByCriterion, maxScaleOf, formatScore, groupRubrics } from '@/lib/rubric';
+import { scoresToCsv, scoresToXlsx, type ScoreExportRow, type ScoreExportRubric } from '@/lib/score-export';
 
 interface ScoreTabProps {
     allStudents: any[];
@@ -138,69 +139,59 @@ export default function ScoreTab({ allStudents, assessmentCategories, rubricDime
         setIsFetchingScores(false);
     };
 
-    // Escape one CSV field: quote it, double any inner quotes, and defuse
-    // spreadsheet formulas. Students choose their own project titles, so a
-    // title starting with = + - or @ would otherwise execute in Excel when a
-    // teacher opens the export.
-    const csvCell = (value: unknown): string => {
-        const text = value === null || value === undefined ? '' : String(value);
-        const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
-        return `"${safe.replace(/"/g, '""')}"`;
+    // The download, built from what is on screen. Scores go out of 100 as
+    // whole numbers; the layout lives in src/lib/score-export.ts.
+    const exportData = () => {
+        const rubrics: ScoreExportRubric[] = scoreCategories.flatMap(catId => {
+            const cat = assessmentCategories.find(c => c.id === catId);
+            return cat ? [{ id: catId, code: cat.code, name: cat.name }] : [];
+        });
+        const rows: ScoreExportRow[] = classScores.map(row => ({
+            studentName: row.student_name,
+            groupNumber: row.group_number,
+            projectTitle: row.project_title,
+            contribution: row.contribution.reason === 'not-enough-ratings'
+                ? 'Not enough ratings'
+                : row.contribution.meanRating === null
+                    ? '—'
+                    : `×${row.contribution.multiplier.toFixed(2)}`,
+            rubrics: Object.fromEntries(scoreCategories.map(catId => {
+                const a = row.assessments[catId];
+                return [catId, { assessed: !!a?.isAssessed, percentage: a?.percentage ?? 0 }];
+            })),
+        }));
+        const options = {
+            className: scoreClass,
+            academicYear: academicYear(),
+            contributionOn: weighting.enabled,
+            groupedByGroup: scoreGrouping === 'group',
+        };
+        return { rubrics, rows, options };
     };
 
-    const downloadScoresCSV = () => {
-        if (classScores.length === 0) return;
-
-        const headers = ['Student Name', 'Group', 'Project Title'];
-        if (weighting.enabled) headers.push('Contribution');
-        scoreCategories.forEach(catId => {
-            const cat = assessmentCategories.find(c => c.id === catId);
-            if (cat) headers.push(cat.name);
-        });
-
-        const csvRows = [headers.map(csvCell).join(',')];
-
-        classScores.forEach(row => {
-            const rowData = [
-                csvCell(row.student_name),
-                csvCell(row.group_number),
-                csvCell(row.project_title),
-            ];
-
-            if (weighting.enabled) {
-                rowData.push(csvCell(
-                    row.contribution.meanRating === null
-                        ? '-'
-                        : `x${row.contribution.multiplier.toFixed(2)}`
-                ));
-            }
-
-            scoreCategories.forEach(catId => {
-                const assessment = row.assessments[catId];
-                rowData.push(csvCell(
-                    !assessment.isAssessed
-                        ? '-'
-                        : assessment.weighted
-                            ? `${formatScore(assessment.percentage)}% (weighted)`
-                            : `${assessment.totalScore}/${assessment.totalMax} (${assessment.percentage}%)`
-                ));
-            });
-
-            csvRows.push(rowData.join(','));
-        });
-
-        // CRLF and a UTF-8 BOM so Excel on Windows opens it with the right
-        // encoding instead of mangling accented names.
-        const csvString = '\uFEFF' + csvRows.join('\r\n');
-        const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
+    const saveFile = (data: BlobPart, type: string, extension: string) => {
+        const blob = new Blob([data], { type });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.setAttribute('href', url);
-        link.setAttribute('download', `Steam_Scores_${scoreClass}_${new Date().toISOString().split('T')[0]}.csv`);
+        link.setAttribute('download', `Steam_Scores_${scoreClass}_${new Date().toISOString().split('T')[0]}.${extension}`);
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
         URL.revokeObjectURL(url);
+    };
+
+    const downloadScoresExcel = () => {
+        if (classScores.length === 0) return;
+        const { rubrics, rows, options } = exportData();
+        const bytes = scoresToXlsx(rubrics, rows, options);
+        saveFile(bytes as BlobPart, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'xlsx');
+    };
+
+    const downloadScoresCSV = () => {
+        if (classScores.length === 0) return;
+        const { rubrics, rows, options } = exportData();
+        saveFile(scoresToCsv(rubrics, rows, options), 'text/csv;charset=utf-8;', 'csv');
     };
 
     return (
@@ -334,13 +325,24 @@ export default function ScoreTab({ allStudents, assessmentCategories, rubricDime
                         {isFetchingScores ? 'Loading...' : 'Search Scores'}
                     </button>
 
-                    <button
-                        onClick={downloadScoresCSV}
-                        disabled={classScores.length === 0}
-                        className="w-full bg-[#1a1811] border border-amber-500/30 text-amber-500 hover:bg-amber-500/10 font-bold py-2.5 px-4 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed text-sm h-[42px] flex items-center justify-center gap-2"
-                    >
-                        Download CSV
-                    </button>
+                    <div className="flex gap-2">
+                        <button
+                            onClick={downloadScoresExcel}
+                            disabled={classScores.length === 0}
+                            title="Formatted spreadsheet: scores out of 100, one column per rubric"
+                            className="flex-1 bg-[#1a1811] border border-amber-500/30 text-amber-500 hover:bg-amber-500/10 font-bold py-2.5 px-3 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed text-sm h-[42px] flex items-center justify-center gap-2"
+                        >
+                            Download Excel
+                        </button>
+                        <button
+                            onClick={downloadScoresCSV}
+                            disabled={classScores.length === 0}
+                            title="Plain CSV with the same columns, no formatting"
+                            className="bg-[#1a1811] border border-slate-700 text-slate-400 hover:text-amber-500 hover:border-amber-500/30 font-bold py-2.5 px-3 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed text-sm h-[42px]"
+                        >
+                            CSV
+                        </button>
+                    </div>
                 </div>
             </div>
 
