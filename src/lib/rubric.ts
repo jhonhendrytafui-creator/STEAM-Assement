@@ -13,6 +13,8 @@
 // rubric that existed before weights did, scores exactly as it always has.
 // ─────────────────────────────────────────────────────────────
 
+import { gradeOf } from '@/lib/grade';
+
 /** The STEAM project phases, assessed in this order after C1 is approved. */
 export const STEAM_PHASE_CODES = ['C1', 'C2', 'C3', 'C4', 'C5'] as const;
 
@@ -151,6 +153,33 @@ export function rubricLock(
         }
     }
     return null;
+}
+
+/**
+ * Whether a rubric is used in a grade. A rubric with no grade_levels (every
+ * rubric made before the column existed) is used in every grade, and with no
+ * grade chosen yet nothing is filtered out.
+ *
+ * SCI-ADD-WRT and SCI-ADD-PRS, a second Science team's copy of the Science
+ * rubrics, are set to grades 7 to 9 (sql/science_additional_1_rubrics.sql).
+ */
+export function rubricInGrade(
+    category: { grade_levels?: ReadonlyArray<string | number> | null },
+    grade: string | null | undefined,
+): boolean {
+    const levels = category.grade_levels;
+    if (!levels || levels.length === 0) return true;
+    const g = gradeOf(grade);
+    if (!g) return true;
+    return levels.some(level => gradeOf(String(level)) === g);
+}
+
+/** The rubrics used in a grade, in their original order. */
+export function rubricsForGrade<T extends { grade_levels?: ReadonlyArray<string | number> | null }>(
+    categories: readonly T[],
+    grade: string | null | undefined,
+): T[] {
+    return categories.filter(c => rubricInGrade(c, grade));
 }
 
 /** Categories split for display: the ordered STEAM phases, then everything else. */

@@ -15,6 +15,7 @@ import { summarizeAssessors, type AssessorSummary } from '@/lib/assessor';
 import {
     effectiveWeights, hasCustomWeights, weightedScore, formatScore, formatWeight,
     maxScaleOf, rubricLock, groupRubrics, isSteamPhase, STEAM_PHASE_CODES,
+    rubricInGrade, rubricsForGrade,
 } from '@/lib/rubric';
 
 /**
@@ -124,6 +125,11 @@ export default function AssessTab({
             .filter(s => String(s.class_name).split('.')[0] === assessGrade)
             .map(s => s.class_name))).sort(),
         [allStudents, assessGrade],
+    );
+    // Only the rubrics used in the chosen grade (SCI-ADD-* are grades 7-9).
+    const gradeRubrics = useMemo(
+        () => rubricsForGrade(assessmentCategories, assessGrade),
+        [assessmentCategories, assessGrade],
     );
     const availableAssessGroups = useMemo<number[]>(
         () => Array.from(new Set(allStudents
@@ -535,7 +541,17 @@ export default function AssessTab({
                         <select
                             id="assess-tab-grade"
                             value={assessGrade}
-                            onChange={(e) => { setAssessGrade(e.target.value); setAssessClass(''); setAssessGroup(''); }}
+                            onChange={(e) => {
+                                const grade = e.target.value;
+                                setAssessGrade(grade);
+                                setAssessClass('');
+                                setAssessGroup('');
+                                // Drop a rubric the new grade does not use.
+                                setAssessCategory(prev => {
+                                    const cat = assessmentCategories.find(c => c.id === prev);
+                                    return cat && rubricInGrade(cat, grade) ? prev : '';
+                                });
+                            }}
                             className="w-full bg-[#1a1811] border border-slate-800 rounded-lg py-2.5 px-3 text-sm text-slate-200 focus:outline-none focus:border-amber-500"
                         >
                             <option value="">Select Grade</option>
@@ -565,7 +581,7 @@ export default function AssessTab({
                         >
                             <option value="">Select Assessment</option>
                             {(() => {
-                                const { phases, others } = groupRubrics(assessmentCategories);
+                                const { phases, others } = groupRubrics(gradeRubrics);
                                 return (
                                     <>
                                         {phases.length > 0 && (

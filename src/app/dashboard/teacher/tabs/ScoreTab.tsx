@@ -13,7 +13,10 @@ import {
 } from '@/lib/contribution';
 import type { AssessmentCategory, RubricDimension, RubricIndicator } from '@/lib/types';
 import { summarizeAssessors } from '@/lib/assessor';
-import { hasCustomWeights, weightedScore, scoresByCriterion, maxScaleOf, formatScore, groupRubrics } from '@/lib/rubric';
+import {
+    hasCustomWeights, weightedScore, scoresByCriterion, maxScaleOf, formatScore, groupRubrics,
+    rubricInGrade, rubricsForGrade,
+} from '@/lib/rubric';
 import { scoresToCsv, scoresToXlsx, type ScoreExportRow, type ScoreExportRubric } from '@/lib/score-export';
 
 interface ScoreTabProps {
@@ -210,7 +213,17 @@ export default function ScoreTab({ allStudents, assessmentCategories, rubricDime
                             <select
                                 id="score-tab-grade"
                                 value={scoreGrade}
-                                onChange={(e) => { setScoreGrade(e.target.value); setScoreClass(''); setClassScores([]); }}
+                                onChange={(e) => {
+                                    const grade = e.target.value;
+                                    setScoreGrade(grade);
+                                    setScoreClass('');
+                                    setClassScores([]);
+                                    // Keep only the rubrics the new grade uses.
+                                    setScoreCategories(prev => prev.filter(id => {
+                                        const cat = assessmentCategories.find(c => c.id === id);
+                                        return !cat || rubricInGrade(cat, grade);
+                                    }));
+                                }}
                                 className="w-full bg-[#1a1811] border border-slate-800 rounded-lg py-2.5 px-3 text-sm text-slate-200 focus:outline-none focus:border-amber-500"
                             >
                                 <option value="">Select Grade</option>
@@ -277,7 +290,8 @@ export default function ScoreTab({ allStudents, assessmentCategories, rubricDime
                     <span className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase" id="score-assessments">Assessments (Multi-Select)</span>
                     <div className="bg-[#1a1811] border border-slate-800 rounded-lg p-3 custom-scrollbar overflow-y-auto max-h-48 space-y-3" role="group" aria-labelledby="score-assessments">
                         {(() => {
-                            const { phases, others } = groupRubrics(assessmentCategories);
+                            // Only the rubrics used in the chosen grade (SCI-ADD-* are grades 7-9).
+                            const { phases, others } = groupRubrics(rubricsForGrade(assessmentCategories, scoreGrade));
                             return [
                                 { label: 'STEAM phases', items: phases },
                                 { label: 'Other rubrics', items: others },
