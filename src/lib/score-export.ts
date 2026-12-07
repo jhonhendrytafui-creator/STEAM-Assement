@@ -107,7 +107,10 @@ function buildScoreTable(rubrics: ScoreExportRubric[], rows: ScoreExportRow[], o
         'Score (/100): the student\'s score on that rubric out of 100, rounded to a whole number.',
     ];
     if (options.contributionOn) {
-        notes.push('Contribution: the peer-assessment multiplier. It is already applied to Score (/100).');
+        notes.push('Contribution: the peer-assessment multiplier. Score (/100) is already the group score × this multiplier, capped at 100.');
+        notes.push('Not enough ratings, or —: too few teammates rated this student, so they keep the group score.');
+    } else {
+        notes.push('Not weighted by peer contribution: every member of a group has the group\'s score.');
     }
     if (showAverage) notes.push('Average (/100): the mean of the rubrics the student has been assessed on.');
     notes.push('— : not assessed yet.');
@@ -115,7 +118,9 @@ function buildScoreTable(rubrics: ScoreExportRubric[], rows: ScoreExportRow[], o
     const date = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
     return {
         title: `STEAM Student Scores — Class ${options.className}`,
-        subtitle: `Academic year ${options.academicYear}  ·  ${rows.length} students  ·  Downloaded ${date}`,
+        subtitle: `Academic year ${options.academicYear}  ·  ${rows.length} students  ·  `
+            + (options.contributionOn ? 'Weighted by peer contribution' : 'Group scores (not weighted)')
+            + `  ·  Downloaded ${date}`,
         columns,
         rows: body,
         notes,

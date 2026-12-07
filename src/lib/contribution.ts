@@ -99,7 +99,14 @@ export function contributionMultiplier(
     return { ...base, multiplier: clamp(ratio, config.floor, config.ceiling) };
 }
 
-/** Apply a multiplier to a raw score, never exceeding the maximum available. */
+/**
+ * Apply a multiplier to a raw score, never exceeding the maximum available.
+ *
+ * Kept to two decimals, not whole points: rounding to whole points and then
+ * to a percentage rounded twice, so a teacher checking "group score ×
+ * multiplier" by hand could be one or two marks off (21/32 × 1.07 gave 69,
+ * not 70). The score is rounded once, when it is shown out of 100.
+ */
 export function applyMultiplier(score: number, max: number, multiplier: number): number {
-    return Math.min(max, Math.round(score * multiplier));
+    return Math.min(max, Math.round(score * multiplier * 100) / 100);
 }
