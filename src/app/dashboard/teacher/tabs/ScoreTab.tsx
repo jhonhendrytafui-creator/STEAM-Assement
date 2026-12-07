@@ -112,9 +112,6 @@ export default function ScoreTab({ allStudents, assessmentCategories, rubricDime
                     totalMax,
                     percentage,
                     weighted,
-                    // The rubric total as marked for the group, for the download.
-                    points: result.points,
-                    maxPoints: result.maxPoints,
                     isAssessed: groupCatScores.length > 0,
                     adjusted: totalScore !== groupScore,
                     // Who marked it. Teachers mark in a team, so a category can
@@ -147,15 +144,7 @@ export default function ScoreTab({ allStudents, assessmentCategories, rubricDime
     const exportData = () => {
         const rubrics: ScoreExportRubric[] = scoreCategories.flatMap(catId => {
             const cat = assessmentCategories.find(c => c.id === catId);
-            if (!cat) return [];
-            const sample = classScores[0]?.assessments[catId];
-            return [{
-                id: catId,
-                code: cat.code,
-                name: cat.name,
-                maxPoints: sample?.maxPoints ?? 0,
-                weighted: !!sample?.weighted,
-            }];
+            return cat ? [{ id: catId, code: cat.code, name: cat.name }] : [];
         });
         const rows: ScoreExportRow[] = classScores.map(row => ({
             studentName: row.student_name,
@@ -168,7 +157,7 @@ export default function ScoreTab({ allStudents, assessmentCategories, rubricDime
                     : `×${row.contribution.multiplier.toFixed(2)}`,
             rubrics: Object.fromEntries(scoreCategories.map(catId => {
                 const a = row.assessments[catId];
-                return [catId, { assessed: !!a?.isAssessed, points: a?.points ?? 0, percentage: a?.percentage ?? 0 }];
+                return [catId, { assessed: !!a?.isAssessed, percentage: a?.percentage ?? 0 }];
             })),
         }));
         const options = {
@@ -340,7 +329,7 @@ export default function ScoreTab({ allStudents, assessmentCategories, rubricDime
                         <button
                             onClick={downloadScoresExcel}
                             disabled={classScores.length === 0}
-                            title="Formatted spreadsheet: scores out of 100, one header per rubric"
+                            title="Formatted spreadsheet: scores out of 100, one column per rubric"
                             className="flex-1 bg-[#1a1811] border border-amber-500/30 text-amber-500 hover:bg-amber-500/10 font-bold py-2.5 px-3 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed text-sm h-[42px] flex items-center justify-center gap-2"
                         >
                             Download Excel

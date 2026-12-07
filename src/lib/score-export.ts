@@ -4,8 +4,7 @@
 //
 // The screen shows percentages; the download shows every score on a scale of
 // 100, rounded to a whole number, so it can go straight into a mark book.
-// Each selected rubric gets a parent header ("C3 · Imagine & Plan, total 32
-// points") over two columns: the rubric's total points as marked, and the
+// Each selected rubric gets its own header ("C3 · Imagine & Plan") over the
 // student's score out of 100.
 // ─────────────────────────────────────────────────────────────
 
@@ -15,10 +14,6 @@ export interface ScoreExportRubric {
     id: string;
     code: string;
     name: string;
-    /** Highest total a group can get on this rubric: criteria × top level. */
-    maxPoints: number;
-    /** Criteria carry different weights, so the score is not points ÷ maximum. */
-    weighted: boolean;
 }
 
 export interface ScoreExportRow {
@@ -29,8 +24,6 @@ export interface ScoreExportRow {
     contribution?: string;
     rubrics: Record<string, {
         assessed: boolean;
-        /** Sum of the criterion levels the group was given. */
-        points: number;
         /** The student's score, 0 to 100, unrounded. */
         percentage: number;
     }>;
@@ -46,12 +39,12 @@ export interface ScoreExportOptions {
 type Value = string | number | null;
 
 interface Column {
-    /** Parent header, for the two columns under a rubric. */
+    /** Parent header: the rubric a score column belongs to. */
     parent?: string;
     header: string;
     width: number;
     align: 'left' | 'center';
-    kind: 'text' | 'points' | 'score';
+    kind: 'text' | 'score';
 }
 
 interface ScoreTable {
@@ -65,8 +58,6 @@ interface ScoreTable {
 /** A score out of 100 as a whole number. */
 export const scoreOutOf100 = (percentage: number) => Math.round(Math.min(Math.max(percentage, 0), 100));
 
-const roundPoints = (points: number) => Math.round(points * 100) / 100;
-
 function buildScoreTable(rubrics: ScoreExportRubric[], rows: ScoreExportRow[], options: ScoreExportOptions): ScoreTable {
     const showAverage = rubrics.length > 1;
 
@@ -77,9 +68,7 @@ function buildScoreTable(rubrics: ScoreExportRubric[], rows: ScoreExportRow[], o
     ];
     if (options.contributionOn) columns.push({ header: 'Contribution', width: 19, align: 'center', kind: 'text' });
     rubrics.forEach(r => {
-        const parent = `${r.code} · ${r.name}${r.weighted ? ' *' : ''}\n(Total ${roundPoints(r.maxPoints)} points)`;
-        columns.push({ parent, header: `Points (/${roundPoints(r.maxPoints)})`, width: 13, align: 'center', kind: 'points' });
-        columns.push({ parent, header: 'Score (/100)', width: 13, align: 'center', kind: 'score' });
+        columns.push({ parent: `${r.code} · ${r.name}`, header: 'Score (/100)', width: 18, align: 'center', kind: 'score' });
     });
     if (showAverage) columns.push({ header: 'Average (/100)', width: 14, align: 'center', kind: 'score' });
 
@@ -102,10 +91,10 @@ function buildScoreTable(rubrics: ScoreExportRubric[], rows: ScoreExportRow[], o
         rubrics.forEach(r => {
             const a = row.rubrics[r.id];
             if (a?.assessed) {
-                values.push(roundPoints(a.points), scoreOutOf100(a.percentage));
+                values.push(scoreOutOf100(a.percentage));
                 assessed.push(Math.min(Math.max(a.percentage, 0), 100));
             } else {
-                values.push(null, null);
+                values.push(null);
             }
         });
         if (showAverage) {
@@ -116,14 +105,9 @@ function buildScoreTable(rubrics: ScoreExportRubric[], rows: ScoreExportRow[], o
 
     const notes = [
         'Score (/100): the student\'s score on that rubric out of 100, rounded to a whole number.',
-        'Points: the rubric total as marked for the group, the sum of every criterion level; the maximum is in the rubric header.',
     ];
-    const weighted = rubrics.filter(r => r.weighted);
-    if (weighted.length) {
-        notes.push(`* ${weighted.map(r => r.code).join(', ')}: criteria are weighted differently, so the score follows the weights rather than points ÷ maximum.`);
-    }
     if (options.contributionOn) {
-        notes.push('Contribution: the peer-assessment multiplier. It is already applied to Score (/100); Points are the group\'s marks before it.');
+        notes.push('Contribution: the peer-assessment multiplier. It is already applied to Score (/100).');
     }
     if (showAverage) notes.push('Average (/100): the mean of the rubrics the student has been assessed on.');
     notes.push('— : not assessed yet.');
@@ -149,13 +133,13 @@ function csvCell(value: Value): string {
     return `"${safe.replace(/"/g, '""')}"`;
 }
 
-/** CSV text with two header rows: the rubric, then Points / Score under it. */
+/** CSV text with two header rows: the rubric, then Score (/100) under it. */
 export function scoresToCsv(rubrics: ScoreExportRubric[], rows: ScoreExportRow[], options: ScoreExportOptions): string {
     const table = buildScoreTable(rubrics, rows, options);
     const top = table.columns.map((c, i) => {
         if (!c.parent) return c.header;
         // A CSV cannot merge cells: name the rubric over its first column only.
-        return table.columns[i - 1]?.parent === c.parent ? '' : c.parent.replace('\n', ' ');
+        return table.columns[i - 1]?.parent === c.parent ? '' : c.parent;
     });
     const sub = table.columns.map(c => (c.parent ? c.header : ''));
     const lines = [top, sub, ...table.rows.map(r => r.values.map(v => (v === null ? '—' : v)))];
@@ -224,7 +208,11 @@ export function scoresToXlsx(rubrics: ScoreExportRubric[], rows: ScoreExportRow[
         const first = table.columns[i - 1]?.parent !== c.parent;
         top.push({ value: first ? c.parent : null, style: parentStyle });
         sub.push({ value: c.header, style: subStyle });
-        if (first) merges.push({ fromRow: headerTop, fromCol: i, toRow: headerTop, toCol: i + 1 });
+        if (first) {
+            let last = i;
+            while (table.columns[last + 1]?.parent === c.parent) last++;
+            if (last > i) merges.push({ fromRow: headerTop, fromCol: i, toRow: headerTop, toCol: last });
+        }
     });
     sheetRows.push(top, sub);
     rowHeights[headerTop] = 46;
