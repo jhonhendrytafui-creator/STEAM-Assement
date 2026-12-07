@@ -10,6 +10,7 @@ import { supabase } from '@/lib/supabase/client';
 import { academicYear, loadAcademicYear } from '@/lib/academic-year';
 
 import { gradeOf } from '@/lib/grade';
+import { rubricsForGrade } from '@/lib/rubric';
 import type {
     ProjectData, StudentInfo, TeamMember, Theme,
     LogbookEntry, AssessmentCategory, RubricDimension,
@@ -200,7 +201,8 @@ export default function StudentDashboardPage() {
         if (fetchedLogs) setLogbooks(fetchedLogs);
 
         const { data: cats } = await supabase.from('assessment_categories').select('*').order('sort_order');
-        if (cats) setAssessmentCategories(cats);
+        // Only the rubrics used in this student's grade (SCI-ADD-* are grades 7-9).
+        if (cats) setAssessmentCategories(rubricsForGrade(cats, myInfo.class_name));
 
         const { data: dims } = await supabase.from('rubric_dimensions').select('*').order('sort_order');
         if (dims) setRubricDimensions(dims);

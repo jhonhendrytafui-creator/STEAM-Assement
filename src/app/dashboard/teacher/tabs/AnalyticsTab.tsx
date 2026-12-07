@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer, Tooltip as RechartsTooltip } from 'recharts';
 import type { AssessmentCategory, RubricDimension, RubricIndicator } from '@/lib/types';
-import { hasCustomWeights, weightedScore, maxScaleOf, groupRubrics } from '@/lib/rubric';
+import { hasCustomWeights, weightedScore, maxScaleOf, groupRubrics, rubricInGrade, rubricsForGrade } from '@/lib/rubric';
 
 /**
  * Each group's score on the given criteria, as a weighted percentage, keyed
@@ -55,8 +55,11 @@ export default function AnalyticsTab({ allStudents, allAssessmentScores, assessm
         ? Array.from(new Set(allStudents.filter(s => String(s.class_name).split('.')[0] === analyticsGrade).map(s => s.class_name))).sort()
         : [];
 
+    // The rubrics used in the chosen grade; every rubric when no grade is chosen.
+    const gradeRubrics = rubricsForGrade(assessmentCategories, analyticsGrade);
+
     // Chart 1 Data: Average score for each assessment (Filtered by Grade/Class)
-    const chart1Data = assessmentCategories.map(cat => {
+    const chart1Data = gradeRubrics.map(cat => {
         const dims = rubricDimensions.filter(d => d.category_id === cat.id);
         const inds = rubricIndicators.filter(i => dims.some(d => d.id === i.dimension_id));
 
@@ -137,7 +140,14 @@ export default function AnalyticsTab({ allStudents, allAssessmentScores, assessm
                     <select
                         id="analytics-tab-grade-filter"
                         value={analyticsGrade}
-                        onChange={(e) => { setAnalyticsGrade(e.target.value); setAnalyticsClass(''); }}
+                        onChange={(e) => {
+                            const grade = e.target.value;
+                            setAnalyticsGrade(grade);
+                            setAnalyticsClass('');
+                            // Drop a rubric the new grade does not use.
+                            const cat = assessmentCategories.find(c => c.id === analyticsCategory);
+                            if (cat && !rubricInGrade(cat, grade)) setAnalyticsCategory('');
+                        }}
                         className="w-full bg-[#1a1811] border border-slate-800 rounded-lg py-2.5 px-3 text-sm text-slate-200 focus:outline-none focus:border-amber-500"
                     >
                         <option value="">All Grades</option>
@@ -167,7 +177,7 @@ export default function AnalyticsTab({ allStudents, allAssessmentScores, assessm
                     >
                         <option value="">Select an Assessment...</option>
                         {(() => {
-                            const { phases, others } = groupRubrics(assessmentCategories);
+                            const { phases, others } = groupRubrics(gradeRubrics);
                             return (
                                 <>
                                     {phases.length > 0 && (

@@ -27,12 +27,29 @@ noted, so re-running in this order is safe.
 | 17 | `group_activity_1_table.sql` -> `_2_project_triggers` -> `_3_logbook_triggers` | The group activity log: who in each group did what. **Three files, run in order.** |
 | 18 | `subject_rubrics_1_weights.sql` -> `_2_english` -> `_3_indonesian` -> `_4_check` | Criterion weights (admin-only) and the English / Bahasa Indonesia rubrics. **Four files, run in order.** |
 | 19 | `science_rubrics_1_seed.sql` -> `_2_check` | The Science rubrics (Writing, Presentation). Needs **18**. **Two files, run in order.** |
+| 20 | `science_additional_1_rubrics.sql` -> `_2_check` | A second Science team's copies, `SCI-ADD-WRT` and `SCI-ADD-PRS`, for grades 7-9 only. Needs **19**. **Two files, run in order.** |
 
 ## Existing database
 
 Run **9**, **10**, **11**, **12**, **13**, **14**, **15**'s four parts, then
-**16**'s and **17**'s three parts, then **18**'s four parts, then **19**'s two
-parts, in order. All are safe to re-run.
+**16**'s and **17**'s three parts, then **18**'s four parts, then **19**'s and
+**20**'s two parts, in order. All are safe to re-run.
+
+**20 adds a second set of Science rubrics for grades 7-9.** Another team of
+teachers scores the same grade 7-9 groups with the Science rubrics, separately
+from the first team, so their marks go in copies of their own: Science Writing
+(Additional) (`SCI-ADD-WRT`) and Science Presentation (Additional)
+(`SCI-ADD-PRS`). Each copy has the same indikator, level texts and weights as
+`SCI-WRT` / `SCI-PRS` had when part 1 ran; after that the two are separate, and
+a weight changed on one does not change the other. AI auto-assess treats them
+exactly like the originals. Part 1 also adds `assessment_categories.grade_levels`:
+the copies are set to grades 7, 8, 9, so the Assess, Student Score and Analytics
+screens and the students' own results only offer them in those grades, and the
+database refuses a mark for them from any other grade. Every other rubric has no
+grade_levels and shows in every grade, as before. `SCI-WRT` and `SCI-PRS` are
+only read, never changed: their criteria, weights and marks stay as they are.
+Part 2 checks the copies match their originals and are limited to grades 7-9;
+you should see `ADDITIONAL SCIENCE RUBRICS READY`.
 
 **19 adds the Science rubrics.** Two rubrics from the school's Science content
 rubrics (kelas 7-9), for science teachers: Science Writing (`SCI-WRT`, semester

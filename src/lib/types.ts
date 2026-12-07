@@ -69,6 +69,8 @@ export interface AssessmentCategory {
     name: string;
     rubric_type: string;
     sort_order: number;
+    /** Grades the rubric is used in ('7', '8', ...); NULL or empty means every grade. */
+    grade_levels?: string[] | null;
 }
 
 export interface RubricDimension {
